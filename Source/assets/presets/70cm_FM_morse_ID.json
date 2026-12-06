@@ -1,0 +1,10 @@
+{
+  "frequency": 433500000.0,
+  "mode": "NFM",
+  "bandwidth": 12500.0,
+  "source": "morse",
+  "tone_hz": 800.0,
+  "morse_text": "DE SEETX",
+  "wpm": 20.0,
+  "power_dbfs": -20.0
+}

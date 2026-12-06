@@ -1,0 +1,9 @@
+{
+  "frequency": 14050000.0,
+  "mode": "CW",
+  "bandwidth": 200.0,
+  "source": "morse",
+  "morse_text": "VVV VVV DE SEETX SEETX",
+  "wpm": 16.0,
+  "power_dbfs": -20.0
+}

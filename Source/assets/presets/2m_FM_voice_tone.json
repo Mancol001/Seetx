@@ -1,0 +1,8 @@
+{
+  "frequency": 145500000.0,
+  "mode": "NFM",
+  "bandwidth": 12500.0,
+  "source": "tone",
+  "tone_hz": 1000.0,
+  "power_dbfs": -20.0
+}

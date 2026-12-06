@@ -1,0 +1,8 @@
+{
+  "frequency": 100000000.0,
+  "mode": "WFM",
+  "bandwidth": 200000.0,
+  "source": "tone",
+  "tone_hz": 440.0,
+  "power_dbfs": -20.0
+}

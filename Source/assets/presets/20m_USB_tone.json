@@ -1,0 +1,8 @@
+{
+  "frequency": 14200000.0,
+  "mode": "USB",
+  "bandwidth": 2700.0,
+  "source": "tone",
+  "tone_hz": 1000.0,
+  "power_dbfs": -20.0
+}

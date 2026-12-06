@@ -1,0 +1,8 @@
+{
+  "frequency": 121500000.0,
+  "mode": "AM",
+  "bandwidth": 8330.0,
+  "source": "tone",
+  "tone_hz": 1000.0,
+  "power_dbfs": -20.0
+}

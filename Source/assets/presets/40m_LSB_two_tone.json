@@ -1,0 +1,9 @@
+{
+  "frequency": 7100000.0,
+  "mode": "LSB",
+  "bandwidth": 2700.0,
+  "source": "tone",
+  "tone_hz": 700.0,
+  "tone2_hz": 1900.0,
+  "power_dbfs": -20.0
+}
