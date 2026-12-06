@@ -7,10 +7,70 @@ Python. Create transmissions in the Seetx client and receive them in
 > **Seetx never transmits RF.** It uses only network sockets, files and your sound card.
 > It does not access any radio hardware.
 
+## How it works
+
+Seetx has three parts:
+
+| Part | Role |
+|---|---|
+| `client.py` | The transmitter: turns audio into a radio signal |
+| `server.py` | The airwaves: combines every signal into one virtual band |
+| SDR++ | The receiver: tunes, shows the waterfall and plays the audio |
+
 ```
-client.py  ──audio / IQ──▶  server.py  ──SDR++ Server protocol──▶  SDR++
-(transmit)                  (virtual RF)                           (receive)
+ CLIENT                         SERVER                              SDR++
+ audio source                   buffer for each transmitter
+   -> modulator                   -> convert to the band's sample rate
+   -> IQ samples  --port 5260-->  -> shift to its frequency
+                                  -> apply power and attenuation
+                                  -> add noise and interference
+                                  -> mix          --port 5259-->    spectrum, demodulation, audio
+                                <------------- tune / play / stop --
 ```
+
+### What is IQ?
+
+IQ data describes a radio signal as a stream of complex numbers, capturing both its
+strength and its phase. It is what an SDR receiver normally hands to its software. Seetx
+calculates these numbers instead of picking them up from an antenna.
+
+### 1. The client creates a signal
+
+The client takes audio from the chosen source and **modulates** it:
+
+- **AM** changes the strength of the carrier.
+- **FM** changes its frequency.
+- **USB / LSB** keep only the upper or lower sideband, with no carrier.
+- **CW** switches the carrier on and off in Morse code.
+- **Raw IQ** sends the samples from a file without modulating them.
+
+The result is centred on 0 Hz (*baseband*). It is sent to the server in small blocks at
+real-time speed, along with the frequency, mode, bandwidth and power.
+
+### 2. The server builds the virtual band
+
+Every 20 ms the server produces the next slice of the band:
+
+1. It takes the next samples from each transmitter's buffer.
+2. It resamples them to the band's sample rate.
+3. It shifts each signal by the difference between its frequency and the receiver's tuned
+   frequency.
+4. It scales each one by its power and the attenuation.
+5. It adds them together with background noise and any interference.
+
+For example, with SDR++ tuned to 145.500 MHz, a transmitter on 145.525 MHz is placed
+25 kHz above the centre. Signals outside the visible span are left out.
+
+Short buffers smooth out network delays, so audio arrives a fraction of a second late.
+
+### 3. SDR++ receives it
+
+The server speaks the **SDR++ Server protocol**, so SDR++ treats it like a remote radio.
+When you tune, SDR++ tells the server the new centre frequency, and the server renders
+that part of the band. All demodulation happens in SDR++.
+
+Each connected SDR++ has its own tuning, so several people can listen to different
+frequencies at once. The sample rate, noise and interference are shared by everyone.
 
 ## Features
 
@@ -21,54 +81,6 @@ client.py  ──audio / IQ──▶  server.py  ──SDR++ Server protocol─�
 - **Many listeners:** each SDR++ tunes independently
 - **No plugin needed:** works with SDR++'s built-in **SDR++ Server** source
 - **Presets:** built-in profiles, plus your own
-
-## Requirements
-
-- Python 3.11 or newer
-- SDR++
-
-## Installation
-
-### Windows 10/11
-
-Install Python from [python.org](https://www.python.org/downloads/) and tick
-**Add python.exe to PATH**. Then, in PowerShell inside the `Seetx` folder:
-
-```powershell
-py -3 -m venv .venv
-.venv\Scripts\python -m pip install -r requirements.txt
-```
-
-Use `.venv\Scripts\python` wherever this README says `python`.
-
-### Linux (Debian/Ubuntu)
-
-```bash
-sudo apt install python3-venv libportaudio2 libxcb-cursor0
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-```
-
-## Quick start
-
-1. Start the server: `python server.py`
-2. In a second terminal, start the client: `python client.py`
-3. In SDR++, choose Source → **SDR++ Server**, host `localhost`, port `5259`.
-   Click **Connect**, then **Play**.
-4. Tune SDR++ to the frequency shown in the client.
-5. Click **Start Transmission**.
-
-## SDR++ modes
-
-| Client signal type | SDR++ mode | Note |
-|---|---|---|
-| FM (narrow) | NFM | |
-| FM (wide, broadcast) | WFM | Match de-emphasis to the client's pre-emphasis |
-| AM | AM | |
-| USB / LSB | USB / LSB | Tune exactly to the frequency |
-| CW (Morse) | CW | |
-| Raw IQ | Depends on the file | |
 
 ## Using the client
 
@@ -83,59 +95,16 @@ Bandwidth, duration, noise, interference and sample rate are in the collapsed se
 the bottom. Frequency and power change live; signal type and source apply at the next start.
 Power is a digital level (dBFS), not watts. Your presets are saved in `~/.seetx/presets/`.
 
-## Sharing on your home network
+## SDR++ modes
 
-```
-python server.py --lan
-```
-
-The server prints its address and a password. Other devices use that address on port `5259`
-(SDR++) or `5260` (client, with the password). Allow Python on private networks if your
-firewall asks.
-
-## Public access with NetBird
-
-This lets people listen from anywhere without NetBird, without opening router ports and
-without connecting to your home IP. NetBird's Reverse Proxy is in beta.
-
-1. Install [NetBird](https://netbird.io) on the server computer and connect.
-2. Find its NetBird IP with `netbird status`. Leave out the `/16` at the end.
-3. Start the server on that address:
-
-   ```
-   python server.py --public --host 100.x.y.z --max-listeners 8
-   ```
-
-4. At [app.netbird.io](https://app.netbird.io), open **Networking → Reverse Proxy →
-   Services → Add Service**.
-5. Choose **TCP**, enter a subdomain, and add your computer as a **Peer** target on port
-   `5259`. Leave **PROXY Protocol** off.
-6. Give listeners the service's address and listen port. In SDR++ they use
-   Source → **SDR++ Server**.
-7. On the server computer, connect your client to the NetBird IP:
-   `python client.py --host 100.x.y.z`
-
-**To let others transmit:** add a second TCP service, with a different subdomain, targeting
-port `5260`. They run the Seetx client, enter that service's address and port, and need the
-server's password. Choose your own with `--password`.
-
-`--public` uses 250 kS/s and 8-bit IQ: about **4 Mbit/s of upload per listener**.
-Other ways to share are described in [docs/PUBLIC_ACCESS.md](docs/PUBLIC_ACCESS.md).
-
-## Server options
-
-| Option | Meaning |
-|---|---|
-| `--lan` | Accept other devices on your network |
-| `--public` | Password, 250 kS/s, 8-bit IQ, 4 listeners |
-| `--host ADDRESS` | Listen on a specific address |
-| `--password TEXT` | Client password, at least 8 characters when shared (or `SEETX_PASSWORD`) |
-| `--max-listeners N` | SDR++ receivers allowed, 1 to 32 |
-| `--samplerate N` | 250000, 500000, 1000000, 1200000, 2000000 or 2400000 |
-| `--int8` | Always send 8-bit IQ |
-| `--noise DB` | Noise floor in dBFS (default -70) |
-| `--sdrpp-port`, `--control-port` | Change ports 5259 and 5260 |
-| `-v` | Detailed logging |
+| Client signal type | SDR++ mode | Note |
+|---|---|---|
+| FM (narrow) | NFM | |
+| FM (wide, broadcast) | WFM | Match de-emphasis to the client's pre-emphasis |
+| AM | AM | |
+| USB / LSB | USB / LSB | Tune exactly to the frequency |
+| CW (Morse) | CW | |
+| Raw IQ | Depends on the file | |
 
 ## Security
 
@@ -143,6 +112,10 @@ Other ways to share are described in [docs/PUBLIC_ACCESS.md](docs/PUBLIC_ACCESS.
   SDR++ Server protocol has no password.
 - The password protects transmitting and server settings. Anyone who has it can change both.
 - Seetx does not encrypt its traffic.
+
+## Installation
+
+_To be added._
 
 ## Project layout
 
@@ -158,11 +131,6 @@ docs/         Architecture, public access and testing notes
 ```
 
 ## Testing
-
-```
-pip install -r requirements-dev.txt
-python -m pytest tests
-```
 
 Reception has been checked with real SDR++ on Linux. See [docs/TESTING.md](docs/TESTING.md)
 for what was and was not tested, and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the
